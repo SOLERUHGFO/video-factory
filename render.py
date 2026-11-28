@@ -81,8 +81,21 @@ Reponds uniquement avec ce JSON :
     texte = r.json()["candidates"][0]["content"]["parts"][0]["text"]
     texte = re.sub(r"^```(?:json)?|```$", "", texte.strip(), flags=re.M).strip()
     data = json.loads(texte)
-    if not data.get("scenes"):
+    if isinstance(data, list):  # certains modeles renvoient une liste
+        if data and isinstance(data[0], dict) and "scenes" in data[0]:
+            data = data[0]
+        elif data and isinstance(data[0], dict) and "texte" in data[0]:
+            data = {"titre": SUJET, "description": "", "hashtags": [], "source": "", "scenes": data}
+        else:
+            raise SystemExit(f"Reponse Gemini inattendue : {texte[:300]}")
+    if not isinstance(data, dict) or not data.get("scenes"):
         raise SystemExit("Gemini n'a renvoye aucune scene.")
+    data["scenes"] = [
+        {"texte": str(sc["texte"]), "mots_cles": str(sc.get("mots_cles") or SUJET)}
+        for sc in data["scenes"] if isinstance(sc, dict) and sc.get("texte")
+    ]
+    if not data["scenes"]:
+        raise SystemExit("Gemini n'a renvoye aucune scene exploitable.")
     if AVIS:
         data["scenes"].append({"texte": AVIS, "mots_cles": "person thinking"})
     return data
