@@ -5,6 +5,7 @@ import os
 import random
 import re
 import subprocess
+import time
 
 import edge_tts
 import requests
@@ -38,7 +39,7 @@ def duree(fichier):
 def demander_script():
     consigne = f"""Tu ecris le script d'une video verticale de 30 secondes en francais sur ce sujet : {SUJET}.
 Regles :
-- 5 scenes, 120 mots au total environ, phrases courtes et orales.
+- 5 scenes, 80 mots au total environ, phrases courtes et orales.
 - Scene 1 : une accroche qui donne envie de rester (question ou fait choquant).
 - Scenes 2 a 4 : des informations exactes et verifiables. N'invente rien.
 - Scene 5 : une conclusion ou une ouverture.
@@ -48,17 +49,35 @@ Regles :
 Reponds uniquement avec ce JSON :
 {{"titre": "...", "description": "...", "hashtags": ["...", "..."], "source": "...",
  "scenes": [{{"texte": "...", "mots_cles": "..."}}]}}"""
-    r = requests.post(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{MODELE}:generateContent",
-        headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]},
-        json={
-            "contents": [{"parts": [{"text": consigne}]}],
-            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.9},
-        },
-        timeout=90,
-    )
-    if r.status_code != 200:
-        raise SystemExit(f"Gemini a refuse (code {r.status_code}) : {r.text[:500]}")
+    modeles = [MODELE, "gemini-flash-latest", "gemini-flash-lite-latest"]
+    modeles = list(dict.fromkeys(modeles))  # sans doublons
+    r = None
+    for modele in modeles:
+        for essai in range(1, 4):
+            try:
+                r = requests.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{modele}:generateContent",
+                    headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]},
+                    json={
+                        "contents": [{"parts": [{"text": consigne}]}],
+                        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.9},
+                    },
+                    timeout=150,
+                )
+            except requests.exceptions.RequestException as e:
+                print(f"Gemini ({modele}) essai {essai}/3 : {type(e).__name__}")
+                time.sleep(10)
+                continue
+            if r.status_code == 200:
+                break
+            print(f"Gemini ({modele}) essai {essai}/3 : code {r.status_code} {r.text[:200]}")
+            if r.status_code in (400, 401, 403, 404):
+                break  # inutile de reessayer ce modele
+            time.sleep(15)
+        if r is not None and r.status_code == 200:
+            break
+    if r is None or r.status_code != 200:
+        raise SystemExit("Gemini ne repond pas apres plusieurs essais. Relance dans quelques minutes.")
     texte = r.json()["candidates"][0]["content"]["parts"][0]["text"]
     texte = re.sub(r"^```(?:json)?|```$", "", texte.strip(), flags=re.M).strip()
     data = json.loads(texte)
