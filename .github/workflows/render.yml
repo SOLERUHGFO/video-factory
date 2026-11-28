@@ -2,10 +2,20 @@ name: render
 
 on:
   workflow_dispatch:
+    inputs:
+      sujet:
+        description: "Sujet de la video (laisse vide pour le sujet par defaut)"
+        required: false
+        default: ""
+      avis:
+        description: "Ta phrase perso, ajoutee a la fin (optionnel)"
+        required: false
+        default: ""
 
 jobs:
   render:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -16,17 +26,22 @@ jobs:
       - name: Installer les outils
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
           pip install edge-tts requests
 
       - name: Fabriquer la video
         env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          SUJET: ${{ github.event.inputs.sujet }}
+          AVIS: ${{ github.event.inputs.avis }}
         run: python render.py
 
       - name: Garder la video
         uses: actions/upload-artifact@v4
         with:
           name: video
-          path: sortie.mp4
+          path: |
+            sortie.mp4
+            infos.json
           retention-days: 1
