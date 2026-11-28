@@ -1,0 +1,32 @@
+name: render
+
+on:
+  workflow_dispatch:
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Installer les outils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          pip install edge-tts requests
+
+      - name: Fabriquer la video
+        env:
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+        run: python render.py
+
+      - name: Garder la video
+        uses: actions/upload-artifact@v4
+        with:
+          name: video
+          path: sortie.mp4
+          retention-days: 1
